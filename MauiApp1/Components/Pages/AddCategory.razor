@@ -1,0 +1,180 @@
+@page "/categories"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject MoodCategoryService CategoryService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-content">
+            <h1>Manage Categories</h1>
+            <p>Organize your journal entries for better clarity and retrieval.</p>
+        </div>
+    </div>
+
+    <div class="content">
+        <div class="section">
+            <div class="section-header">
+                <h3>Categories</h3>
+            </div>
+
+            <div class="form-group">
+                <label for="category-input">
+                    <span class="label-text">Category Name</span>
+                    <input
+                        id="category-input"
+                        type="text"
+                        placeholder="Type to create or select a category..."
+                        @bind="categoryInput"
+                        @bind:event="oninput"
+                        @onkeydown="HandleKeyDown"
+                        list="category-suggestions"
+                    />
+                    <datalist id="category-suggestions">
+                        @foreach (var category in filteredCategories)
+                        {
+                            <option value="@category.Name"></option>
+                        }
+                    </datalist>
+                </label>
+                <p class="helper-text">Start typing to see existing categories or enter a new name to create one.</p>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="error-message">
+                    <span class="material-symbols-outlined">error</span>
+                    @errorMessage
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="success-message">
+                    <span class="material-symbols-outlined">check_circle</span>
+                    @successMessage
+                </div>
+            }
+
+            @if (allCategories.Any())
+            {
+                <div class="categories-list">
+                    <h4>Existing Categories</h4>
+                    <div class="category-items">
+                        @foreach (var category in allCategories)
+                        {
+                            <div class="category-item">
+                                <div class="category-info">
+                                    <span class="category-name">@category.Name</span>
+                                    @if (category.IsPredefined)
+                                    {
+                                        <span class="predefined-badge">Predefined</span>
+                                    }
+                                </div>
+                                @if (!category.IsPredefined)
+                                {
+                                    <button class="delete-btn" @onclick="() => DeleteCategory(category)">
+                                        <span class="material-symbols-outlined">delete</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="btn btn-secondary" @onclick="Cancel">Cancel</button>
+        <button class="btn btn-primary" @onclick="SaveCategory">? Save Changes</button>
+    </div>
+</div>
+
+@code {
+    private string categoryInput = string.Empty;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+    private List<MoodCategory> allCategories = new();
+    private List<MoodCategory> filteredCategories = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CategoryService.InitializeAsync();
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        allCategories = await CategoryService.GetCategoriesAsync();
+        filteredCategories = allCategories;
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveCategory();
+        }
+
+        // Filter categories as user types
+        if (!string.IsNullOrEmpty(categoryInput))
+        {
+            filteredCategories = allCategories
+                .Where(c => c.Name.Contains(categoryInput, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        else
+        {
+            filteredCategories = allCategories;
+        }
+    }
+
+    private async void SaveCategory()
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+
+        var result = await CategoryService.ValidateAndSaveCategoryAsync(categoryInput);
+
+        if (result.Success)
+        {
+            successMessage = "Category added successfully!";
+            categoryInput = string.Empty;
+            await LoadCategories();
+        }
+        else
+        {
+            errorMessage = result.ErrorMessage;
+        }
+
+        StateHasChanged();
+    }
+
+    private async void DeleteCategory(MoodCategory category)
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+
+        try
+        {
+            await CategoryService.DeleteCategoryAsync(category);
+            successMessage = "Category deleted successfully!";
+            await LoadCategories();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    private void Cancel()
+    {
+        Navigation.NavigateTo("/home");
+    }
+}

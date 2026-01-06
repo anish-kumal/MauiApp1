@@ -1,0 +1,682 @@
+@page "/journal/new"
+@page "/journal/edit/{JournalId:int}"
+@page "/journal/view/{JournalId:int}"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject JournalService JournalService
+@inject JournalMoodService JournalMoodService
+@inject JournalTagService JournalTagService
+@inject MoodService MoodService
+@inject MoodCategoryService CategoryService
+@inject TagService TagService
+@inject AuthenticationService AuthService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-content">
+            <h1>@GetPageTitle()</h1>
+            <p>@GetPageSubtitle()</p>
+        </div>
+        @if (!IsViewMode)
+        {
+            <button class="btn-save" @onclick="SaveJournal" disabled="@isSaving">
+                <span class="material-symbols-outlined">@(isSaving ? "hourglass_empty" : "save")</span>
+                @(isSaving ? "Saving..." : "Save Entry")
+            </button>
+        }
+    </div>
+
+    <div class="content">
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="message-box error-message">
+                <span class="material-symbols-outlined">error</span>
+                <span>@errorMessage</span>
+                <button class="close-msg-btn" @onclick="() => errorMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="message-box success-message">
+                <span class="material-symbols-outlined">check_circle</span>
+                <span>@successMessage</span>
+            </div>
+        }
+
+        <div class="form-container">
+            <!-- Entry Date -->
+            <div class="form-section">
+                <label class="form-label">
+                    <span class="material-symbols-outlined">calendar_today</span>
+                    Entry Date
+                    <span class="required">*</span>
+                </label>
+                <input 
+                    type="date" 
+                    class="form-input"
+                    @bind="entryDate"
+                    disabled="@(IsViewMode || isEditMode)"
+                    max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                />
+                <span class="form-hint">Only one entry allowed per day</span>
+            </div>
+
+            <!-- Title -->
+            <div class="form-section">
+                <label class="form-label">
+                    <span class="material-symbols-outlined">title</span>
+                    Title
+                    <span class="required">*</span>
+                </label>
+                <input 
+                    type="text" 
+                    class="form-input"
+                    placeholder="Give your entry a title..."
+                    @bind="title"
+                    maxlength="150"
+                    disabled="@IsViewMode"
+                />
+                <span class="form-hint">@title.Length / 150 characters</span>
+            </div>
+
+            <!-- Rich Text Content -->
+            <div class="form-section">
+                <label class="form-label">
+                    <span class="material-symbols-outlined">edit_note</span>
+                    Content
+                    <span class="required">*</span>
+                </label>
+                
+                @if (!IsViewMode)
+                {
+                    <div class="editor-toolbar">
+                        <button type="button" class="toolbar-btn" @onclick="@(() => ApplyBold())" title="Bold">
+                            <span class="material-symbols-outlined">format_bold</span>
+                        </button>
+                        <button type="button" class="toolbar-btn" @onclick="@(() => ApplyItalic())" title="Italic">
+                            <span class="material-symbols-outlined">format_italic</span>
+                        </button>
+                        <button type="button" class="toolbar-btn" @onclick="@(() => ApplyHeading())" title="Heading">
+                            <span class="material-symbols-outlined">title</span>
+                        </button>
+                        <button type="button" class="toolbar-btn" @onclick="@(() => ApplyBullet())" title="Bullet List">
+                            <span class="material-symbols-outlined">format_list_bulleted</span>
+                        </button>
+                        <button type="button" class="toolbar-btn" @onclick="@(() => ApplyLink())" title="Link">
+                            <span class="material-symbols-outlined">link</span>
+                        </button>
+                    </div>
+                }
+
+                <textarea 
+                    @ref="contentTextArea"
+                    class="form-textarea @(IsViewMode ? "view-mode" : "")"
+                    placeholder="Write your thoughts here... Supports Markdown formatting (bold, italic, lists, headings, links)"
+                    @bind="content"
+                    disabled="@IsViewMode"
+                    rows="12"
+                ></textarea>
+                
+                @if (!string.IsNullOrEmpty(content))
+                {
+                    <div class="markdown-preview">
+                        <div class="preview-header">
+                            <span class="material-symbols-outlined">visibility</span>
+                            Preview
+                        </div>
+                        <div class="preview-content">
+                            @((MarkupString)RenderMarkdown(content))
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Primary Mood -->
+            <div class="form-section">
+                <label class="form-label">
+                    <span class="material-symbols-outlined">mood</span>
+                    Primary Mood
+                    <span class="required">*</span>
+                </label>
+                
+                <div class="category-tabs">
+                    @foreach (var category in allCategories)
+                    {
+                        <button 
+                            type="button"
+                            class="category-tab @(selectedCategoryId == category.MoodCategoryId ? "active" : "")"
+                            @onclick="() => SelectCategory(category.MoodCategoryId)"
+                            disabled="@IsViewMode">
+                            @category.Name
+                        </button>
+                    }
+                </div>
+
+                <div class="mood-grid">
+                    @foreach (var mood in GetMoodsByCategory(selectedCategoryId))
+                    {
+                        <button 
+                            type="button"
+                            class="mood-card @(primaryMoodId == mood.MoodId ? "selected" : "")"
+                            @onclick="() => SelectPrimaryMood(mood.MoodId)"
+                            disabled="@IsViewMode">
+                            <span class="mood-name">@mood.MoodName</span>
+                            @if (primaryMoodId == mood.MoodId)
+                            {
+                                <span class="material-symbols-outlined check-icon">check_circle</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <!-- Secondary Moods -->
+            <div class="form-section">
+                <label class="form-label">
+                    <span class="material-symbols-outlined">sentiment_satisfied</span>
+                    Secondary Moods (Optional)
+                    <span class="badge">Max 2</span>
+                </label>
+                
+                <div class="selected-moods">
+                    @if (secondaryMoodIds.Any())
+                    {
+                        @foreach (var moodId in secondaryMoodIds.ToList())
+                        {
+                            var mood = allMoods.FirstOrDefault(m => m.MoodId == moodId);
+                            if (mood != null)
+                            {
+                                <div class="selected-mood-chip">
+                                    <span>@mood.MoodName</span>
+                                    @if (!IsViewMode)
+                                    {
+                                        <button type="button" @onclick="() => RemoveSecondaryMood(moodId)">
+                                            <span class="material-symbols-outlined">close</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        <span class="empty-text">No secondary moods selected</span>
+                    }
+                </div>
+
+                @if (!IsViewMode && secondaryMoodIds.Count < 2)
+                {
+                    <div class="mood-grid secondary">
+                        @foreach (var mood in allMoods.Where(m => m.MoodId != primaryMoodId && !secondaryMoodIds.Contains(m.MoodId)))
+                        {
+                            <button 
+                                type="button"
+                                class="mood-card small"
+                                @onclick="() => AddSecondaryMood(mood.MoodId)">
+                                <span class="mood-name">@mood.MoodName</span>
+                                <span class="material-symbols-outlined add-icon">add_circle</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- Tags -->
+            <div class="form-section">
+                <label class="form-label">
+                    <span class="material-symbols-outlined">sell</span>
+                    Tags (Optional)
+                </label>
+                
+                <div class="selected-tags">
+                    @if (selectedTagIds.Any())
+                    {
+                        @foreach (var tagId in selectedTagIds.ToList())
+                        {
+                            var tag = allTags.FirstOrDefault(t => t.TagId == tagId);
+                            if (tag != null)
+                            {
+                                <div class="selected-tag-chip">
+                                    <span>@tag.TagName</span>
+                                    @if (!IsViewMode)
+                                    {
+                                        <button type="button" @onclick="() => RemoveTag(tagId)">
+                                            <span class="material-symbols-outlined">close</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        <span class="empty-text">No tags selected</span>
+                    }
+                </div>
+
+                @if (!IsViewMode)
+                {
+                    <div class="tag-selector">
+                        <div class="tag-search">
+                            <span class="material-symbols-outlined">search</span>
+                            <input 
+                                type="text" 
+                                placeholder="Search tags..."
+                                @bind="tagSearchText"
+                                @bind:event="oninput"
+                            />
+                        </div>
+                        <div class="tag-list">
+                            @foreach (var tag in GetFilteredTags())
+                            {
+                                <button 
+                                    type="button"
+                                    class="tag-item @(selectedTagIds.Contains(tag.TagId) ? "selected" : "")"
+                                    @onclick="() => ToggleTag(tag.TagId)">
+                                    <span>@tag.TagName</span>
+                                    @if (selectedTagIds.Contains(tag.TagId))
+                                    {
+                                        <span class="material-symbols-outlined">check</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="material-symbols-outlined">add</span>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Timestamps (View/Edit mode) -->
+            @if (isEditMode || IsViewMode)
+            {
+                <div class="form-section timestamps">
+                    <div class="timestamp-info">
+                        <span class="material-symbols-outlined">schedule</span>
+                        <span>Created: @createdAt.ToLocalTime().ToString("MMM dd, yyyy h:mm tt")</span>
+                    </div>
+                    @if (isEditMode)
+                    {
+                        <div class="timestamp-info">
+                            <span class="material-symbols-outlined">update</span>
+                            <span>Last Updated: @updatedAt.ToLocalTime().ToString("MMM dd, yyyy h:mm tt")</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="btn btn-secondary" @onclick="GoBack">
+            <span class="material-symbols-outlined">arrow_back</span>
+            Back to Journal List
+        </button>
+        @if (IsViewMode)
+        {
+            <button class="btn btn-primary" @onclick="SwitchToEditMode">
+                <span class="material-symbols-outlined">edit</span>
+                Edit Entry
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? JournalId { get; set; }
+
+    private ElementReference contentTextArea;
+    
+    private bool isEditMode = false;
+    private bool IsViewMode => Navigation.Uri.Contains("/view/");
+    private bool isSaving = false;
+
+    private DateTime entryDate = DateTime.Today;
+    private string title = string.Empty;
+    private string content = string.Empty;
+    private int primaryMoodId = 0;
+    private List<int> secondaryMoodIds = new();
+    private List<int> selectedTagIds = new();
+    private DateTime createdAt = DateTime.UtcNow;
+    private DateTime updatedAt = DateTime.UtcNow;
+
+    private List<MoodCategory> allCategories = new();
+    private List<Mood> allMoods = new();
+    private List<Tag> allTags = new();
+    private int selectedCategoryId = 0;
+    private string tagSearchText = string.Empty;
+
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    private int currentUserId = 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await JournalService.InitializeAsync();
+        await JournalMoodService.InitializeAsync();
+        await JournalTagService.InitializeAsync();
+        await MoodService.InitializeAsync();
+        await CategoryService.InitializeAsync();
+        await TagService.InitializeAsync();
+
+        await LoadData();
+
+        if (JournalId.HasValue)
+        {
+            await LoadJournal(JournalId.Value);
+        }
+    }
+
+    private async Task LoadData()
+    {
+        allCategories = await CategoryService.GetCategoriesAsync();
+        if (allCategories.Any())
+        {
+            selectedCategoryId = allCategories.First().MoodCategoryId;
+        }
+
+        var allMoodsList = new List<Mood>();
+        foreach (var category in allCategories)
+        {
+            var categoryMoods = await MoodService.GetMoodsByCategoryAsync(category.MoodCategoryId);
+            allMoodsList.AddRange(categoryMoods);
+        }
+        allMoods = allMoodsList;
+
+        allTags = await TagService.GetAllTagsAsync();
+    }
+
+    private async Task LoadJournal(int journalId)
+    {
+        var journal = await JournalService.GetJournalsAsync(currentUserId);
+        var entry = journal.FirstOrDefault(j => j.JournalId == journalId);
+
+        if (entry == null)
+        {
+            errorMessage = "Journal entry not found.";
+            return;
+        }
+
+        isEditMode = true;
+        entryDate = entry.EntryDate.Date;
+        title = entry.Title;
+        content = entry.Content;
+        primaryMoodId = entry.PrimaryMoodId;
+        createdAt = entry.CreatedAt;
+        updatedAt = entry.UpdatedAt;
+
+        var secondaryMoods = await JournalMoodService.GetSecondaryMoodsAsync(journalId);
+        secondaryMoodIds = secondaryMoods.Select(sm => sm.MoodId).ToList();
+
+        var journalTags = await JournalTagService.GetJournalTagsAsync(journalId);
+        selectedTagIds = journalTags.Select(jt => jt.TagId).ToList();
+
+        var primaryMood = allMoods.FirstOrDefault(m => m.MoodId == primaryMoodId);
+        if (primaryMood != null)
+        {
+            selectedCategoryId = primaryMood.MoodCategoryId;
+        }
+    }
+
+    private string GetPageTitle()
+    {
+        if (IsViewMode) return "View Journal Entry";
+        if (isEditMode) return "Edit Journal Entry";
+        return "New Journal Entry";
+    }
+
+    private string GetPageSubtitle()
+    {
+        if (IsViewMode) return "Read your past reflections and memories.";
+        if (isEditMode) return "Update your thoughts and feelings.";
+        return "Capture your thoughts, feelings, and experiences.";
+    }
+
+    private void SelectCategory(int categoryId)
+    {
+        selectedCategoryId = categoryId;
+    }
+
+    private List<Mood> GetMoodsByCategory(int categoryId)
+    {
+        return allMoods.Where(m => m.MoodCategoryId == categoryId).ToList();
+    }
+
+    private void SelectPrimaryMood(int moodId)
+    {
+        primaryMoodId = moodId;
+        
+        if (secondaryMoodIds.Contains(moodId))
+        {
+            secondaryMoodIds.Remove(moodId);
+        }
+    }
+
+    private void AddSecondaryMood(int moodId)
+    {
+        if (secondaryMoodIds.Count < 2 && !secondaryMoodIds.Contains(moodId))
+        {
+            secondaryMoodIds.Add(moodId);
+        }
+    }
+
+    private void RemoveSecondaryMood(int moodId)
+    {
+        secondaryMoodIds.Remove(moodId);
+    }
+
+    private void ToggleTag(int tagId)
+    {
+        if (selectedTagIds.Contains(tagId))
+        {
+            selectedTagIds.Remove(tagId);
+        }
+        else
+        {
+            selectedTagIds.Add(tagId);
+        }
+    }
+
+    private void RemoveTag(int tagId)
+    {
+        selectedTagIds.Remove(tagId);
+    }
+
+    private List<Tag> GetFilteredTags()
+    {
+        if (string.IsNullOrWhiteSpace(tagSearchText))
+        {
+            return allTags;
+        }
+
+        return allTags
+            .Where(t => t.TagName.Contains(tagSearchText, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private void ApplyBold()
+    {
+        content = $"{content}**text**";
+    }
+
+    private void ApplyItalic()
+    {
+        content = $"{content}*text*";
+    }
+
+    private void ApplyHeading()
+    {
+        content = $"{content}# Heading";
+    }
+
+    private void ApplyBullet()
+    {
+        content = $"{content}\n- List item";
+    }
+
+    private void ApplyLink()
+    {
+        content = $"{content}[text](url)";
+    }
+
+    private string RenderMarkdown(string markdown)
+    {
+        if (string.IsNullOrEmpty(markdown))
+            return string.Empty;
+
+        var html = markdown;
+        
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^# (.+)$", "<h1>$1</h1>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^## (.+)$", "<h2>$1</h2>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^### (.+)$", "<h3>$1</h3>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*(.+?)\*", "<em>$1</em>");
+        
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\[(.+?)\]\((.+?)\)", "<a href='$2' target='_blank'>$1</a>");
+        
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^- (.+)$", "<li>$1</li>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"(<li>.*<\/li>)", "<ul>$1</ul>");
+        
+        html = html.Replace("\n", "<br/>");
+
+        return html;
+    }
+
+    private async Task SaveJournal()
+    {
+        errorMessage = string.Empty;
+        
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            errorMessage = "Please enter a title.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            errorMessage = "Please write some content.";
+            return;
+        }
+
+        if (primaryMoodId == 0)
+        {
+            errorMessage = "Please select a primary mood.";
+            return;
+        }
+
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            if (!isEditMode)
+            {
+                var existing = await JournalService.GetJournalByDateAsync(currentUserId, entryDate.Date);
+                if (existing != null)
+                {
+                    errorMessage = "An entry already exists for this date. Only one entry per day is allowed.";
+                    isSaving = false;
+                    StateHasChanged();
+                    return;
+                }
+            }
+
+            var journal = new Journal
+            {
+                JournalId = JournalId ?? 0,
+                UserId = currentUserId,
+                EntryDate = entryDate.Date,
+                Title = title.Trim(),
+                Content = content.Trim(),
+                PrimaryMoodId = primaryMoodId,
+                CreatedAt = isEditMode ? createdAt : DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            await JournalService.SaveJournalAsync(journal);
+
+            if (!isEditMode)
+            {
+                var savedJournal = await JournalService.GetJournalByDateAsync(currentUserId, entryDate.Date);
+                if (savedJournal != null)
+                {
+                    journal.JournalId = savedJournal.JournalId;
+                }
+            }
+
+            if (isEditMode)
+            {
+                var existingMoods = await JournalMoodService.GetSecondaryMoodsAsync(journal.JournalId);
+                foreach (var mood in existingMoods)
+                {
+                    await JournalMoodService.DeleteSecondaryMoodAsync(mood);
+                }
+            }
+
+            foreach (var moodId in secondaryMoodIds)
+            {
+                await JournalMoodService.AddSecondaryMoodAsync(new JournalMood
+                {
+                    JournalId = journal.JournalId,
+                    MoodId = moodId
+                });
+            }
+
+            if (isEditMode)
+            {
+                var existingTags = await JournalTagService.GetJournalTagsAsync(journal.JournalId);
+                foreach (var tag in existingTags)
+                {
+                    await JournalTagService.RemoveTagAsync(tag);
+                }
+            }
+
+            foreach (var tagId in selectedTagIds)
+            {
+                await JournalTagService.AddTagAsync(new JournalTag
+                {
+                    JournalId = journal.JournalId,
+                    TagId = tagId
+                });
+            }
+
+            successMessage = isEditMode ? "Journal entry updated successfully!" : "Journal entry created successfully!";
+            StateHasChanged();
+
+            await Task.Delay(1500);
+            Navigation.NavigateTo("/journal-list");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving journal: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SwitchToEditMode()
+    {
+        Navigation.NavigateTo($"/journal/edit/{JournalId}");
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/journal-list");
+    }
+}

@@ -1,0 +1,561 @@
+@page "/moods-list"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject MoodService MoodService
+@inject MoodCategoryService CategoryService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-content">
+            <h1>Manage Moods</h1>
+            <p>Create and organize moods by category for better journal tracking.</p>
+        </div>
+        <button class="btn-add" @onclick="ShowAddForm">
+            <span class="material-symbols-outlined">add</span>
+            Add Mood
+        </button>
+    </div>
+
+    <div class="content">
+        @if (showAddForm)
+        {
+            <div class="add-form">
+                <div class="form-header">
+                    <h3>
+                        <span class="material-symbols-outlined">add_reaction</span>
+                        Create New Mood
+                    </h3>
+                    <button class="close-btn" @onclick="CancelAdd">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <div class="form-body">
+                    <div class="form-group">
+                        <label for="new-mood">
+                            <span class="label-text">Mood Name</span>
+                            <input
+                                id="new-mood"
+                                type="text"
+                                class="form-input"
+                                placeholder="Enter mood name..."
+                                @bind="newMoodName"
+                                @bind:event="oninput"
+                                @onkeydown="HandleAddKeyDown"
+                            />
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label for="mood-category">
+                            <span class="label-text">Category</span>
+                            <select
+                                id="mood-category"
+                                class="form-input"
+                                @bind="selectedCategoryId"
+                            >
+                                <option value="0">Select a category...</option>
+                                @foreach (var category in allCategories)
+                                {
+                                    <option value="@category.MoodCategoryId">@category.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-secondary" @onclick="CancelAdd">Cancel</button>
+                        <button class="btn btn-primary" @onclick="SaveNewMood">
+                            <span class="material-symbols-outlined">check</span>
+                            Save
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="message-box error-message">
+                <span class="material-symbols-outlined">error</span>
+                <span>@errorMessage</span>
+                <button class="close-msg-btn" @onclick="() => errorMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="message-box success-message">
+                <span class="material-symbols-outlined">check_circle</span>
+                <span>@successMessage</span>
+                <button class="close-msg-btn" @onclick="() => successMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        <div class="moods-section">
+            <div class="section-header">
+                <h3>
+                    <span class="material-symbols-outlined">sentiment_satisfied</span>
+                    All Moods
+                    <span class="count-badge">@allMoods.Count</span>
+                </h3>
+                <div class="filter-controls">
+                    <div class="category-filter">
+                        <span class="material-symbols-outlined">filter_list</span>
+                        <select class="filter-select" @bind="filterCategoryId" @bind:after="FilterMoods">
+                            <option value="0">All Categories</option>
+                            @foreach (var category in allCategories)
+                            {
+                                <option value="@category.MoodCategoryId">@category.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="search-box">
+                        <span class="material-symbols-outlined">search</span>
+                        <input 
+                            type="text" 
+                            placeholder="Search moods..."
+                            value="@searchText"
+                            @oninput="OnSearchInput"
+                        />
+                    </div>
+                </div>
+            </div>
+
+            @if (filteredMoods.Any())
+            {
+                <div class="moods-grid">
+                    @foreach (var mood in filteredMoods)
+                    {
+                        var category = allCategories.FirstOrDefault(c => c.MoodCategoryId == mood.MoodCategoryId);
+                        var categoryName = category?.Name ?? "Unknown";
+                        
+                        <div class="mood-card @(editingMoodId == mood.MoodId ? "editing" : "") @GetCategoryClass(categoryName)">
+                            @if (editingMoodId == mood.MoodId)
+                            {
+                                <div class="edit-mode">
+                                    <div class="edit-header">
+                                        <span class="material-symbols-outlined">edit</span>
+                                        <span>Editing</span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        class="edit-input"
+                                        @bind="editMoodName"
+                                        @bind:event="oninput"
+                                        @onkeydown="@((e) => HandleEditKeyDown(e, mood))"
+                                    />
+                                    <select
+                                        class="edit-input"
+                                        @bind="editCategoryId"
+                                    >
+                                        @foreach (var cat in allCategories)
+                                        {
+                                            <option value="@cat.MoodCategoryId">@cat.Name</option>
+                                        }
+                                    </select>
+                                    <div class="edit-actions">
+                                        <button class="btn-cancel" @onclick="CancelEdit">
+                                            <span class="material-symbols-outlined">close</span>
+                                            Cancel
+                                        </button>
+                                        <button class="btn-save" @onclick="() => SaveEdit(mood)">
+                                            <span class="material-symbols-outlined">check</span>
+                                            Save
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="view-mode">
+                                    <div class="mood-header">
+                                        <div class="mood-title">
+                                            <span class="material-symbols-outlined mood-icon @GetCategoryIconClass(categoryName)">
+                                                @GetCategoryIcon(categoryName)
+                                            </span>
+                                            <div class="mood-info">
+                                                <h4>@mood.MoodName</h4>
+                                                <span class="category-label @GetCategoryLabelClass(categoryName)">@categoryName</span>
+                                            </div>
+                                        </div>
+                                        @if (mood.IsPredefined)
+                                        {
+                                            <span class="predefined-badge">
+                                                <span class="material-symbols-outlined">lock</span>
+                                                Predefined
+                                            </span>
+                                        }
+                                    </div>
+                                    <div class="mood-actions">
+                                        @if (!mood.IsPredefined)
+                                        {
+                                            <button class="action-btn edit-btn" @onclick="() => StartEdit(mood)" title="Edit">
+                                                <span class="material-symbols-outlined">edit</span>
+                                            </button>
+                                            <button class="action-btn delete-btn" @onclick="() => DeleteMood(mood)" title="Delete">
+                                                <span class="material-symbols-outlined">delete</span>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(searchText) || filterCategoryId != 0)
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">search_off</span>
+                    <h3>No moods found</h3>
+                    <p>Try adjusting your filters or search terms</p>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">sentiment_satisfied</span>
+                    <h3>No moods yet</h3>
+                    <p>Click "Add Mood" to create your first mood</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="btn btn-secondary" @onclick="GoBack">
+            <span class="material-symbols-outlined">arrow_back</span>
+            Back to Home
+        </button>
+    </div>
+</div>
+
+@code {
+    private List<Mood> allMoods = new();
+    private List<Mood> filteredMoods = new();
+    private List<MoodCategory> allCategories = new();
+    private string _searchText = string.Empty;
+    private string searchText
+    {
+        get => _searchText;
+        set
+        {
+            _searchText = value;
+            FilterMoods();
+        }
+    }
+    private int filterCategoryId = 0;
+    private string newMoodName = string.Empty;
+    private int selectedCategoryId = 0;
+    private string editMoodName = string.Empty;
+    private int editCategoryId = 0;
+    private int? editingMoodId = null;
+    private bool showAddForm = false;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CategoryService.InitializeAsync();
+        await MoodService.InitializeAsync();
+        await LoadCategories();
+        await LoadMoods();
+    }
+
+    private async Task LoadCategories()
+    {
+        allCategories = await CategoryService.GetCategoriesAsync();
+    }
+
+    private async Task LoadMoods()
+    {
+        allMoods = new List<Mood>();
+        foreach (var category in allCategories)
+        {
+            var moods = await MoodService.GetMoodsByCategoryAsync(category.MoodCategoryId);
+            allMoods.AddRange(moods);
+        }
+        FilterMoods();
+    }
+
+    private void FilterMoods()
+    {
+        var query = allMoods.AsEnumerable();
+
+        // Apply category filter
+        if (filterCategoryId != 0)
+        {
+            query = query.Where(m => m.MoodCategoryId == filterCategoryId);
+        }
+
+        // Apply search filter
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            query = query.Where(m => m.MoodName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
+        }
+
+        filteredMoods = query
+            .OrderBy(m => m.IsPredefined ? 0 : 1)
+            .ThenBy(m => m.MoodName)
+            .ToList();
+    }
+
+    private void ShowAddForm()
+    {
+        showAddForm = true;
+        newMoodName = string.Empty;
+        selectedCategoryId = 0;
+        ClearMessages();
+    }
+
+    private void CancelAdd()
+    {
+        showAddForm = false;
+        newMoodName = string.Empty;
+        selectedCategoryId = 0;
+        ClearMessages();
+    }
+
+    private void HandleAddKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveNewMood();
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelAdd();
+        }
+    }
+
+    private async void SaveNewMood()
+    {
+        ClearMessages();
+
+        if (string.IsNullOrWhiteSpace(newMoodName))
+        {
+            errorMessage = "Mood name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        if (selectedCategoryId == 0)
+        {
+            errorMessage = "Please select a category.";
+            StateHasChanged();
+            return;
+        }
+
+        var existingMood = allMoods
+            .FirstOrDefault(m => m.MoodName.Equals(newMoodName.Trim(), StringComparison.OrdinalIgnoreCase) 
+                && m.MoodCategoryId == selectedCategoryId);
+
+        if (existingMood != null)
+        {
+            errorMessage = "This mood already exists in the selected category.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var newMood = new Mood
+            {
+                MoodName = newMoodName.Trim(),
+                MoodCategoryId = selectedCategoryId,
+                IsPredefined = false
+            };
+
+            await MoodService.SaveMoodAsync(newMood);
+            var category = allCategories.FirstOrDefault(c => c.MoodCategoryId == selectedCategoryId);
+            successMessage = $"Mood '{newMoodName.Trim()}' created in '{category?.Name}' category!";
+            newMoodName = string.Empty;
+            selectedCategoryId = 0;
+            showAddForm = false;
+            await LoadMoods();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error creating mood: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private void StartEdit(Mood mood)
+    {
+        editingMoodId = mood.MoodId;
+        editMoodName = mood.MoodName;
+        editCategoryId = mood.MoodCategoryId;
+        ClearMessages();
+    }
+
+    private void CancelEdit()
+    {
+        editingMoodId = null;
+        editMoodName = string.Empty;
+        editCategoryId = 0;
+        ClearMessages();
+    }
+
+    private void HandleEditKeyDown(KeyboardEventArgs e, Mood mood)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveEdit(mood);
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelEdit();
+        }
+    }
+
+    private async void SaveEdit(Mood mood)
+    {
+        ClearMessages();
+
+        if (string.IsNullOrWhiteSpace(editMoodName))
+        {
+            errorMessage = "Mood name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        if (editCategoryId == 0)
+        {
+            errorMessage = "Please select a category.";
+            StateHasChanged();
+            return;
+        }
+
+        var existingMood = allMoods
+            .FirstOrDefault(m => m.MoodId != mood.MoodId && 
+                                m.MoodName.Equals(editMoodName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                                m.MoodCategoryId == editCategoryId);
+
+        if (existingMood != null)
+        {
+            errorMessage = "A mood with this name already exists in the selected category.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var oldName = mood.MoodName;
+            var oldCategory = allCategories.FirstOrDefault(c => c.MoodCategoryId == mood.MoodCategoryId);
+            mood.MoodName = editMoodName.Trim();
+            mood.MoodCategoryId = editCategoryId;
+            await MoodService.SaveMoodAsync(mood);
+            
+            var newCategory = allCategories.FirstOrDefault(c => c.MoodCategoryId == editCategoryId);
+            successMessage = $"Mood updated from '{oldName}' ({oldCategory?.Name}) to '{mood.MoodName}' ({newCategory?.Name})!";
+            editingMoodId = null;
+            editMoodName = string.Empty;
+            editCategoryId = 0;
+            await LoadMoods();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error updating mood: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private async void DeleteMood(Mood mood)
+    {
+        ClearMessages();
+
+        try
+        {
+            await MoodService.DeleteMoodAsync(mood);
+            successMessage = $"Mood '{mood.MoodName}' deleted successfully!";
+            await LoadMoods();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearMessages()
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/home");
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private string GetCategoryClass(string categoryName)
+    {
+        return categoryName.ToLower() switch
+        {
+            "positive" => "category-positive",
+            "neutral" => "category-neutral",
+            "negative" => "category-negative",
+            _ => ""
+        };
+    }
+
+    private string GetCategoryLabelClass(string categoryName)
+    {
+        return categoryName.ToLower() switch
+        {
+            "positive" => "label-positive",
+            "neutral" => "label-neutral",
+            "negative" => "label-negative",
+            _ => ""
+        };
+    }
+
+    private string GetCategoryIconClass(string categoryName)
+    {
+        return categoryName.ToLower() switch
+        {
+            "positive" => "icon-positive",
+            "neutral" => "icon-neutral",
+            "negative" => "icon-negative",
+            _ => ""
+        };
+    }
+
+    private string GetCategoryIcon(string categoryName)
+    {
+        return categoryName.ToLower() switch
+        {
+            "positive" => "sentiment_very_satisfied",
+            "neutral" => "sentiment_neutral",
+            "negative" => "sentiment_very_dissatisfied",
+            _ => "sentiment_satisfied"
+        };
+    }
+}

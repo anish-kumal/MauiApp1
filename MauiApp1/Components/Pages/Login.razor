@@ -1,0 +1,90 @@
+@page "/"
+@layout EmptyLayout
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject AuthenticationService AuthService
+@inject NavigationManager Navigation
+
+<div class="login-container">
+    <div class="login-card">
+        <div class="login-header">
+            <h1>Welcome Back</h1>
+            <p>Please login to continue</p>
+        </div>
+
+        <div class="login-form">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" 
+                       id="username" 
+                       class="form-input" 
+                       placeholder="Enter your username"
+                       @bind="username" />
+            </div>
+
+            <div class="form-group">
+                <label for="pin">PIN</label>
+                <input type="password" 
+                       id="pin" 
+                       class="form-input" 
+                       placeholder="Enter your 4-digit PIN"
+                       maxlength="4"
+                       @bind="pin" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="error-message">
+                    <span class="material-symbols-outlined">error</span>
+                    @errorMessage
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="success-message">
+                    <span class="material-symbols-outlined">check_circle</span>
+                    @successMessage
+                </div>
+            }
+
+            <button class="btn btn-primary" @onclick="HandleLogin">
+                Login
+            </button>
+
+            <div class="register-link">
+                <span>Don't have an account?</span>
+                <a href="/register" class="link">Register here</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string username = string.Empty;
+    private string pin = string.Empty;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+
+        var result = await AuthService.LoginAsync(username, pin);
+
+        if (result.Success)
+        {
+            successMessage = result.Message;
+            username = string.Empty;
+            pin = string.Empty;
+
+            await Task.Delay(1500);
+            Navigation.NavigateTo("/home", true);
+        }
+        else
+        {
+            errorMessage = result.Message;
+        }
+    }
+}

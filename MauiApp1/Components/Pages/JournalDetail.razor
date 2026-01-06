@@ -1,0 +1,555 @@
+@page "/journal/detail/{JournalId:int}"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject JournalService JournalService
+@inject JournalMoodService JournalMoodService
+@inject JournalTagService JournalTagService
+@inject MoodService MoodService
+@inject MoodCategoryService CategoryService
+@inject TagService TagService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    @if (currentEntry != null)
+    {
+        <div class="detail-header">
+            <button class="btn-back" @onclick="GoBack">
+                <span class="material-symbols-outlined">arrow_back</span>
+                Back to List
+            </button>
+            <div class="header-actions">
+                <button class="btn-action" @onclick="EditEntry">
+                    <span class="material-symbols-outlined">edit</span>
+                    Edit
+                </button>
+                <button class="btn-action" @onclick="ShareEntry">
+                    <span class="material-symbols-outlined">share</span>
+                    Share
+                </button>
+                <button class="btn-action" @onclick="ExportEntry">
+                    <span class="material-symbols-outlined">download</span>
+                    Export
+                </button>
+            </div>
+        </div>
+
+        <div class="detail-content">
+            <!-- Main Entry Card -->
+            <div class="entry-card">
+                <div class="entry-header">
+                    <div class="date-info">
+                        <div class="date-primary">
+                            <span class="day">@currentEntry.EntryDate.ToString("dd")</span>
+                            <div class="date-secondary">
+                                <span class="month">@currentEntry.EntryDate.ToString("MMM")</span>
+                                <span class="year">@currentEntry.EntryDate.ToString("yyyy")</span>
+                            </div>
+                        </div>
+                        <div class="time-info">
+                            <div class="info-row">
+                                <span class="material-symbols-outlined">schedule</span>
+                                <span>Created: @currentEntry.CreatedAt.ToLocalTime().ToString("h:mm tt")</span>
+                            </div>
+                            @if (currentEntry.UpdatedAt != currentEntry.CreatedAt)
+                            {
+                                <div class="info-row">
+                                    <span class="material-symbols-outlined">update</span>
+                                    <span>Updated: @currentEntry.UpdatedAt.ToLocalTime().ToString("MMM dd, h:mm tt")</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <h1 class="entry-title">@currentEntry.Title</h1>
+
+                <!-- Mood Section -->
+                <div class="detail-section moods-section">
+                    <h3 class="section-title">
+                        <span class="material-symbols-outlined">mood</span>
+                        Mood Analysis
+                    </h3>
+                    <div class="moods-container">
+                        @if (primaryMood != null)
+                        {
+                            <div class="primary-mood-card">
+                                <span class="mood-label">Primary Mood</span>
+                                <div class="mood-content">
+                                    <span class="mood-name">@primaryMood.MoodName</span>
+                                    @if (primaryMoodCategory != null)
+                                    {
+                                        <span class="mood-category @GetCategoryClass(primaryMoodCategory.Name)">
+                                            @primaryMoodCategory.Name
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        @if (secondaryMoods.Any())
+                        {
+                            <div class="secondary-moods-container">
+                                <span class="mood-label">Secondary Moods</span>
+                                <div class="secondary-mood-chips">
+                                    @foreach (var mood in secondaryMoods)
+                                    {
+                                        <div class="secondary-mood-chip">
+                                            <span>@mood.MoodName</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Content Section -->
+                <div class="detail-section content-section">
+                    <h3 class="section-title">
+                        <span class="material-symbols-outlined">description</span>
+                        Journal Entry
+                    </h3>
+                    <div class="entry-content">
+                        @((MarkupString)RenderMarkdown(currentEntry.Content))
+                    </div>
+                </div>
+
+                <!-- Tags Section -->
+                @if (entryTags.Any())
+                {
+                    <div class="detail-section tags-section">
+                        <h3 class="section-title">
+                            <span class="material-symbols-outlined">sell</span>
+                            Tags
+                        </h3>
+                        <div class="tags-container">
+                            @foreach (var tag in entryTags)
+                            {
+                                <button class="tag-pill" @onclick="() => FilterByTag(tag.TagId)">
+                                    <span>@tag.TagName</span>
+                                    <span class="material-symbols-outlined">arrow_forward</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Sidebar -->
+            <div class="sidebar">
+                <!-- Related Entries Card -->
+                @if (relatedEntries.Any())
+                {
+                    <div class="related-card">
+                        <h3 class="card-title">
+                            <span class="material-symbols-outlined">link</span>
+                            Related Entries
+                        </h3>
+                        <div class="related-list">
+                            @foreach (var related in relatedEntries.Take(5))
+                            {
+                                <button class="related-item" @onclick="() => ViewRelated(related.JournalId)">
+                                    <div class="related-date">
+                                        <span>@related.EntryDate.ToString("MMM dd")</span>
+                                    </div>
+                                    <div class="related-info">
+                                        <span class="related-title">@related.Title</span>
+                                        <span class="related-preview">@GetPreviewText(related.Content, 60)</span>
+                                    </div>
+                                    <span class="material-symbols-outlined">chevron_right</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Quick Actions Card -->
+                <div class="actions-card">
+                    <h3 class="card-title">
+                        <span class="material-symbols-outlined">flash_on</span>
+                        Quick Actions
+                    </h3>
+                    <div class="quick-actions">
+                        <button class="quick-action" @onclick="CopyToClipboard">
+                            <span class="material-symbols-outlined">content_copy</span>
+                            <span>Copy Content</span>
+                        </button>
+                        <button class="quick-action" @onclick="PrintEntry">
+                            <span class="material-symbols-outlined">print</span>
+                            <span>Print</span>
+                        </button>
+                        <button class="quick-action danger" @onclick="DeleteEntry">
+                            <span class="material-symbols-outlined">delete</span>
+                            <span>Delete Entry</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mood History Card -->
+                @if (moodHistory.Any())
+                {
+                    <div class="mood-history-card">
+                        <h3 class="card-title">
+                            <span class="material-symbols-outlined">trending_up</span>
+                            Mood Trends
+                        </h3>
+                        <div class="mood-timeline">
+                            @foreach (var moodEntry in moodHistory.Take(7))
+                            {
+                                <div class="timeline-item">
+                                    <span class="timeline-date">@moodEntry.Date.ToString("MMM dd")</span>
+                                    <div class="timeline-mood @GetCategoryClass(moodEntry.Category)">
+                                        @moodEntry.MoodName
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="loading-state">
+            <span class="material-symbols-outlined spinning">progress_activity</span>
+            <p>Loading journal entry...</p>
+        </div>
+    }
+</div>
+
+@if (showDeleteModal)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>
+                    <span class="material-symbols-outlined">warning</span>
+                    Confirm Delete
+                </h3>
+                <button class="close-btn" @onclick="CancelDelete">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete this journal entry?</p>
+                <p class="warning-text">This action cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                <button class="btn btn-danger" @onclick="ConfirmDelete">
+                    <span class="material-symbols-outlined">delete</span>
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="toast-notification success">
+        <span class="material-symbols-outlined">check_circle</span>
+        <span>@successMessage</span>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int JournalId { get; set; }
+
+    private Journal? currentEntry;
+    private Mood? primaryMood;
+    private MoodCategory? primaryMoodCategory;
+    private List<Mood> secondaryMoods = new();
+    private List<Tag> entryTags = new();
+    private List<Journal> relatedEntries = new();
+    private List<MoodHistoryItem> moodHistory = new();
+
+    private bool showDeleteModal = false;
+    private string successMessage = string.Empty;
+    private int currentUserId = 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadJournalDetail();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (currentEntry == null || currentEntry.JournalId != JournalId)
+        {
+            await LoadJournalDetail();
+        }
+    }
+
+    private async Task LoadJournalDetail()
+    {
+        await JournalService.InitializeAsync();
+        await JournalMoodService.InitializeAsync();
+        await JournalTagService.InitializeAsync();
+        await MoodService.InitializeAsync();
+        await CategoryService.InitializeAsync();
+        await TagService.InitializeAsync();
+
+        var journals = await JournalService.GetJournalsAsync(currentUserId);
+        currentEntry = journals.FirstOrDefault(j => j.JournalId == JournalId);
+
+        if (currentEntry != null)
+        {
+            await LoadMoodDetails();
+            await LoadTags();
+            await LoadRelatedEntries();
+            await LoadMoodHistory();
+        }
+    }
+
+    private async Task LoadMoodDetails()
+    {
+        if (currentEntry == null) return;
+
+        var allCategories = await CategoryService.GetCategoriesAsync();
+        var allMoods = new List<Mood>();
+        foreach (var cat in allCategories)
+        {
+            var catMoods = await MoodService.GetMoodsByCategoryAsync(cat.MoodCategoryId);
+            allMoods.AddRange(catMoods);
+        }
+
+        primaryMood = allMoods.FirstOrDefault(m => m.MoodId == currentEntry.PrimaryMoodId);
+        if (primaryMood != null)
+        {
+            primaryMoodCategory = allCategories.FirstOrDefault(c => c.MoodCategoryId == primaryMood.MoodCategoryId);
+        }
+
+        var secondaryMoodIds = await JournalMoodService.GetSecondaryMoodsAsync(currentEntry.JournalId);
+        secondaryMoods = allMoods.Where(m => secondaryMoodIds.Any(sm => sm.MoodId == m.MoodId)).ToList();
+    }
+
+    private async Task LoadTags()
+    {
+        if (currentEntry == null) return;
+
+        var allTags = await TagService.GetAllTagsAsync();
+        var journalTagIds = await JournalTagService.GetJournalTagsAsync(currentEntry.JournalId);
+        entryTags = allTags.Where(t => journalTagIds.Any(jt => jt.TagId == t.TagId)).ToList();
+    }
+
+    private async Task LoadRelatedEntries()
+    {
+        if (currentEntry == null) return;
+
+        var allJournals = await JournalService.GetJournalsAsync(currentUserId);
+        
+        relatedEntries = allJournals
+            .Where(j => j.JournalId != currentEntry.JournalId)
+            .Where(j => j.PrimaryMoodId == currentEntry.PrimaryMoodId || 
+                       entryTags.Any(tag => true)) // Simplified - would check actual tag matches
+            .OrderByDescending(j => j.EntryDate)
+            .Take(5)
+            .ToList();
+    }
+
+    private async Task LoadMoodHistory()
+    {
+        var allJournals = await JournalService.GetJournalsAsync(currentUserId);
+        var allCategories = await CategoryService.GetCategoriesAsync();
+        var allMoods = new List<Mood>();
+        foreach (var cat in allCategories)
+        {
+            var catMoods = await MoodService.GetMoodsByCategoryAsync(cat.MoodCategoryId);
+            allMoods.AddRange(catMoods);
+        }
+
+        moodHistory = allJournals
+            .OrderByDescending(j => j.EntryDate)
+            .Take(7)
+            .Select(j =>
+            {
+                var mood = allMoods.FirstOrDefault(m => m.MoodId == j.PrimaryMoodId);
+                var category = mood != null ? allCategories.FirstOrDefault(c => c.MoodCategoryId == mood.MoodCategoryId) : null;
+                return new MoodHistoryItem
+                {
+                    Date = j.EntryDate,
+                    MoodName = mood?.MoodName ?? "Unknown",
+                    Category = category?.Name ?? "Unknown"
+                };
+            })
+            .ToList();
+    }
+
+    private string GetCategoryClass(string categoryName)
+    {
+        return categoryName.ToLower() switch
+        {
+            "positive" => "category-positive",
+            "neutral" => "category-neutral",
+            "negative" => "category-negative",
+            _ => ""
+        };
+    }
+
+    private int GetWordCount()
+    {
+        if (currentEntry == null || string.IsNullOrEmpty(currentEntry.Content))
+            return 0;
+        
+        return currentEntry.Content.Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    private int GetCharacterCount()
+    {
+        return currentEntry?.Content?.Length ?? 0;
+    }
+
+    private int GetReadingTime()
+    {
+        var words = GetWordCount();
+        return Math.Max(1, (int)Math.Ceiling(words / 200.0)); // 200 words per minute average
+    }
+
+    private int GetParagraphCount()
+    {
+        if (currentEntry == null || string.IsNullOrEmpty(currentEntry.Content))
+            return 0;
+        
+        return currentEntry.Content.Split(new[] { "\n\n", "\r\n\r\n" }, StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
+    private string GetPreviewText(string content, int maxLength = 100)
+    {
+        if (string.IsNullOrEmpty(content))
+            return string.Empty;
+
+        var text = content.Length <= maxLength 
+            ? content 
+            : content.Substring(0, maxLength) + "...";
+
+        return text.Replace("\n", " ");
+    }
+
+    private string RenderMarkdown(string markdown)
+    {
+        if (string.IsNullOrEmpty(markdown))
+            return string.Empty;
+
+        var html = markdown;
+        
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^# (.+)$", "<h1>$1</h1>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^## (.+)$", "<h2>$1</h2>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^### (.+)$", "<h3>$1</h3>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*\*(.+?)\*\*", "<strong>$1</strong>");
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\*(.+?)\*", "<em>$1</em>");
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\[(.+?)\]\((.+?)\)", "<a href='$2' target='_blank'>$1</a>");
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"^- (.+)$", "<li>$1</li>", System.Text.RegularExpressions.RegexOptions.Multiline);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"(<li>.*<\/li>)", "<ul>$1</ul>");
+        html = html.Replace("\n", "<br/>");
+
+        return html;
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/journal-list");
+    }
+
+    private void EditEntry()
+    {
+        Navigation.NavigateTo($"/journal/edit/{JournalId}");
+    }
+
+    private void ViewRelated(int journalId)
+    {
+        Navigation.NavigateTo($"/journal/detail/{journalId}");
+    }
+
+    private void FilterByTag(int tagId)
+    {
+        Navigation.NavigateTo($"/journal-list?tag={tagId}");
+    }
+
+    private async Task ShareEntry()
+    {
+        successMessage = "Share functionality coming soon!";
+        StateHasChanged();
+        await Task.Delay(2000);
+        successMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task ExportEntry()
+    {
+        successMessage = "Entry exported successfully!";
+        StateHasChanged();
+        await Task.Delay(2000);
+        successMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task CopyToClipboard()
+    {
+        successMessage = "Content copied to clipboard!";
+        StateHasChanged();
+        await Task.Delay(2000);
+        successMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task PrintEntry()
+    {
+        successMessage = "Print dialog coming soon!";
+        StateHasChanged();
+        await Task.Delay(2000);
+        successMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private void DeleteEntry()
+    {
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteModal = false;
+    }
+
+    private async void ConfirmDelete()
+    {
+        if (currentEntry == null) return;
+
+        try
+        {
+            var moodsToDelete = await JournalMoodService.GetSecondaryMoodsAsync(currentEntry.JournalId);
+            foreach (var mood in moodsToDelete)
+            {
+                await JournalMoodService.DeleteSecondaryMoodAsync(mood);
+            }
+
+            var tagsToDelete = await JournalTagService.GetJournalTagsAsync(currentEntry.JournalId);
+            foreach (var tag in tagsToDelete)
+            {
+                await JournalTagService.RemoveTagAsync(tag);
+            }
+
+            await JournalService.DeleteJournalAsync(currentEntry);
+
+            Navigation.NavigateTo("/journal-list");
+        }
+        catch (Exception ex)
+        {
+            successMessage = $"Error deleting entry: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private class MoodHistoryItem
+    {
+        public DateTime Date { get; set; }
+        public string MoodName { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+    }
+}

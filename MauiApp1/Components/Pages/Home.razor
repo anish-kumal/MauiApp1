@@ -1,0 +1,168 @@
+﻿@page "/home"
+@using MauiApp1.Services
+@inject AuthenticationService AuthService
+@inject NavigationManager Navigation
+
+<div class="dashboard-content">
+    <div class="content-container">
+        <!-- Stats Row -->
+        <div class="stats-grid">
+            <!-- Card 1: Streak -->
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <div class="stat-icon stat-icon-orange">
+                        <span class="material-symbols-outlined">local_fire_department</span>
+                    </div>
+                    <span class="stat-badge stat-badge-green">+1 day</span>
+                </div>
+                <div class="stat-card-body">
+                    <p class="stat-label">Current Streak</p>
+                    <h3 class="stat-value">12 Days</h3>
+                    <p class="stat-meta">Best: 45 days</p>
+                </div>
+            </div>
+
+            <!-- Card 2: Total Entries -->
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <div class="stat-icon stat-icon-blue">
+                        <span class="material-symbols-outlined">book</span>
+                    </div>
+                    <span class="stat-badge stat-badge-green">+5 this week</span>
+                </div>
+                <div class="stat-card-body">
+                    <p class="stat-label">Total Entries</p>
+                    <h3 class="stat-value">148</h3>
+                    <p class="stat-meta">Since Jan 2023</p>
+                </div>
+            </div>
+
+            <!-- Card 3: Mood -->
+            <div class="stat-card">
+                <div class="stat-card-header">
+                    <div class="stat-icon stat-icon-teal">
+                        <span class="material-symbols-outlined">mood</span>
+                    </div>
+                </div>
+                <div class="stat-card-body">
+                    <p class="stat-label">Most Frequent Mood</p>
+                    <h3 class="stat-value">Calm</h3>
+                    <p class="stat-meta">45% of entries</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="charts-grid">
+            <!-- Word Count Trend -->
+            <div class="chart-card chart-card-wide">
+                <div class="chart-header">
+                    <div>
+                        <h3>Word Count Trend</h3>
+                        <p class="chart-subtitle">You wrote 2,450 words this week</p>
+                    </div>
+                    <div class="trend-badge">
+                        <span class="material-symbols-outlined">trending_up</span>
+                        12%
+                    </div>
+                </div>
+                <!-- Chart Container -->
+                <div class="chart-container">
+                    <svg class="chart-svg" preserveaspectratio="none" viewbox="0 0 478 150">
+                        <defs>
+                            <lineargradient id="chartGradient" x1="0" x2="0" y1="0" y2="1">
+                                <stop offset="0%" stop-color="#1b3737" stop-opacity="0.1" id="gradientStop1"></stop>
+                                <stop offset="100%" stop-color="#1b3737" stop-opacity="0" id="gradientStop2"></stop>
+                            </lineargradient>
+                        </defs>
+                        <path d="M0 109C18.15 109 18.15 21 36.3 21C54.4 21 54.4 41 72.6 41C90.7 41 90.7 93 108.9 93C127 93 127 33 145.2 33C163.4 33 163.4 101 181.5 101C199.7 101 199.7 61 217.8 61C236 61 236 45 254.1 45C272.3 45 272.3 121 290.4 121C308.6 121 308.6 149 326.7 149C344.9 149 344.9 1 363 1C381.2 1 381.2 81 399.4 81C417.5 81 417.5 129 435.7 129C453.8 129 453.8 25 472 25V150H0V109Z" fill="url(#chartGradient)"></path>
+                        <path d="M0 109C18.15 109 18.15 21 36.3 21C54.4 21 54.4 41 72.6 41C90.7 41 90.7 93 108.9 93C127 93 127 33 145.2 33C163.4 33 163.4 101 181.5 101C199.7 101 199.7 61 217.8 61C236 61 236 45 254.1 45C272.3 45 272.3 121 290.4 121C308.6 121 308.6 149 326.7 149C344.9 149 344.9 1 363 1C381.2 1 381.2 81 399.4 81C417.5 81 417.5 129 435.7 129C453.8 129 453.8 25 472 25" fill="none" id="chartLine" stroke="#1b3737" stroke-linecap="round" stroke-width="3"></path>
+                    </svg>
+                    <div class="chart-labels">
+                        <span>Mon</span>
+                        <span>Tue</span>
+                        <span>Wed</span>
+                        <span>Thu</span>
+                        <span>Fri</span>
+                        <span>Sat</span>
+                        <span>Sun</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mood Summary -->
+            <div class="chart-card">
+                <h3>Mood Breakdown</h3>
+                <div class="mood-content">
+                    <!-- CSS Pie Chart -->
+                    <div class="pie-chart-wrapper">
+                        <div class="pie-chart">
+                            <div class="pie-chart-center">
+                                <span class="pie-percentage">45%</span>
+                                <span class="pie-label">Calm</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Legend -->
+                    <div class="mood-legend">
+                        <div class="legend-item">
+                            <div class="legend-label">
+                                <div class="legend-color legend-color-calm"></div>
+                                <span>Calm</span>
+                            </div>
+                            <span class="legend-value">45%</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-label">
+                                <div class="legend-color legend-color-happy"></div>
+                                <span>Happy</span>
+                            </div>
+                            <span class="legend-value">30%</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-label">
+                                <div class="legend-color legend-color-reflective"></div>
+                                <span>Reflective</span>
+                            </div>
+                            <span class="legend-value">25%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Row: Tags & Quote -->
+        <div class="bottom-grid">
+            <!-- Top Tags -->
+            <div class="tags-card">
+                <div class="tags-header">
+                    <h3>Top Tags</h3>
+                    <button class="view-all-btn">View All</button>
+                </div>
+                <div class="tags-list">
+                    <span class="tag">#gratitude (24)</span>
+                    <span class="tag">#work (18)</span>
+                    <span class="tag">#family (12)</span>
+                    <span class="tag">#nature (8)</span>
+                    <span class="tag">#anxiety (6)</span>
+                    <span class="tag">#ideas (5)</span>
+                    <span class="tag">#dreams (4)</span>
+                </div>
+            </div>
+
+            <!-- Daily Inspiration/Quote -->
+            <div class="quote-card">
+                <div class="quote-bg-icon">
+                    <span class="material-symbols-outlined">format_quote</span>
+                </div>
+                <div class="quote-content">
+                    <p class="quote-label">Daily Inspiration</p>
+                    <blockquote class="quote-text">
+                        "Keep your face always toward the sunshine—and shadows will fall behind you."
+                    </blockquote>
+                    <p class="quote-author">— Walt Whitman</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,421 @@
+@page "/tags-list"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject TagService TagService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-content">
+            <h1>Manage Tags</h1>
+            <p>Create and organize tags to categorize your journal entries.</p>
+        </div>
+        <button class="btn-add" @onclick="ShowAddForm">
+            <span class="material-symbols-outlined">add</span>
+            Add Tag
+        </button>
+    </div>
+
+    <div class="content">
+        @if (showAddForm)
+        {
+            <div class="add-form">
+                <div class="form-header">
+                    <h3>
+                        <span class="material-symbols-outlined">new_label</span>
+                        Create New Tag
+                    </h3>
+                    <button class="close-btn" @onclick="CancelAdd">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <div class="form-body">
+                    <div class="form-group">
+                        <label for="new-tag">
+                            <span class="label-text">Tag Name</span>
+                            <input
+                                id="new-tag"
+                                type="text"
+                                class="form-input"
+                                placeholder="Enter tag name..."
+                                @bind="newTagName"
+                                @bind:event="oninput"
+                                @onkeydown="HandleAddKeyDown"
+                            />
+                        </label>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-secondary" @onclick="CancelAdd">Cancel</button>
+                        <button class="btn btn-primary" @onclick="SaveNewTag">
+                            <span class="material-symbols-outlined">check</span>
+                            Save
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="message-box error-message">
+                <span class="material-symbols-outlined">error</span>
+                <span>@errorMessage</span>
+                <button class="close-msg-btn" @onclick="() => errorMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="message-box success-message">
+                <span class="material-symbols-outlined">check_circle</span>
+                <span>@successMessage</span>
+                <button class="close-msg-btn" @onclick="() => successMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        <div class="tags-section">
+            <div class="section-header">
+                <h3>
+                    <span class="material-symbols-outlined">sell</span>
+                    All Tags
+                    <span class="count-badge">@allTags.Count</span>
+                </h3>
+                <div class="search-box">
+                    <span class="material-symbols-outlined">search</span>
+                    <input 
+                        type="text" 
+                        placeholder="Search tags..."
+                        value="@searchText"
+                        @oninput="OnSearchInput"
+                    />
+                </div>
+            </div>
+
+            @if (filteredTags.Any())
+            {
+                <div class="tags-grid">
+                    @foreach (var tag in filteredTags)
+                    {
+                        <div class="tag-card @(editingTagId == tag.TagId ? "editing" : "")">
+                            @if (editingTagId == tag.TagId)
+                            {
+                                <div class="edit-mode">
+                                    <div class="edit-header">
+                                        <span class="material-symbols-outlined">edit</span>
+                                        <span>Editing</span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        class="edit-input"
+                                        @bind="editTagName"
+                                        @bind:event="oninput"
+                                        @onkeydown="@((e) => HandleEditKeyDown(e, tag))"
+                                    />
+                                    <div class="edit-actions">
+                                        <button class="btn-cancel" @onclick="CancelEdit">
+                                            <span class="material-symbols-outlined">close</span>
+                                            Cancel
+                                        </button>
+                                        <button class="btn-save" @onclick="() => SaveEdit(tag)">
+                                            <span class="material-symbols-outlined">check</span>
+                                            Save
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="view-mode">
+                                    <div class="tag-header">
+                                        <div class="tag-title">
+                                            <span class="material-symbols-outlined tag-icon">label</span>
+                                            <h4>@tag.TagName</h4>
+                                        </div>
+                                        @if (tag.IsPredefined)
+                                        {
+                                            <span class="predefined-badge">
+                                                <span class="material-symbols-outlined">lock</span>
+                                                Predefined
+                                            </span>
+                                        }
+                                    </div>
+                                    <div class="tag-actions">
+                                        @if (!tag.IsPredefined)
+                                        {
+                                            <button class="action-btn edit-btn" @onclick="() => StartEdit(tag)" title="Edit">
+                                                <span class="material-symbols-outlined">edit</span>
+                                            </button>
+                                            <button class="action-btn delete-btn" @onclick="() => DeleteTag(tag)" title="Delete">
+                                                <span class="material-symbols-outlined">delete</span>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(searchText))
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">search_off</span>
+                    <h3>No tags found</h3>
+                    <p>Try adjusting your search terms</p>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">sell</span>
+                    <h3>No tags yet</h3>
+                    <p>Click "Add Tag" to create your first tag</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="btn btn-secondary" @onclick="GoBack">
+            <span class="material-symbols-outlined">arrow_back</span>
+            Back to Home
+        </button>
+    </div>
+</div>
+
+@code {
+    private List<Tag> allTags = new();
+    private List<Tag> filteredTags = new();
+    private string _searchText = string.Empty;
+    private string searchText
+    {
+        get => _searchText;
+        set
+        {
+            _searchText = value;
+            FilterTags();
+        }
+    }
+    private string newTagName = string.Empty;
+    private string editTagName = string.Empty;
+    private int? editingTagId = null;
+    private bool showAddForm = false;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TagService.InitializeAsync();
+        await LoadTags();
+    }
+
+    private async Task LoadTags()
+    {
+        allTags = await TagService.GetAllTagsAsync();
+        FilterTags();
+    }
+
+    private void FilterTags()
+    {
+        if (string.IsNullOrWhiteSpace(searchText))
+        {
+            filteredTags = allTags.OrderBy(t => t.IsPredefined ? 0 : 1).ThenBy(t => t.TagName).ToList();
+        }
+        else
+        {
+            filteredTags = allTags
+                .Where(t => t.TagName.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(t => t.IsPredefined ? 0 : 1)
+                .ThenBy(t => t.TagName)
+                .ToList();
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        showAddForm = true;
+        newTagName = string.Empty;
+        ClearMessages();
+    }
+
+    private void CancelAdd()
+    {
+        showAddForm = false;
+        newTagName = string.Empty;
+        ClearMessages();
+    }
+
+    private void HandleAddKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveNewTag();
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelAdd();
+        }
+    }
+
+    private async void SaveNewTag()
+    {
+        ClearMessages();
+
+        if (string.IsNullOrWhiteSpace(newTagName))
+        {
+            errorMessage = "Tag name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        var existingTag = allTags
+            .FirstOrDefault(t => t.TagName.Equals(newTagName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (existingTag != null)
+        {
+            errorMessage = "Tag already exists.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var newTag = new Tag
+            {
+                TagName = newTagName.Trim(),
+                IsPredefined = false
+            };
+
+            await TagService.SaveTagAsync(newTag);
+            successMessage = $"Tag '{newTagName.Trim()}' created successfully!";
+            newTagName = string.Empty;
+            showAddForm = false;
+            await LoadTags();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error creating tag: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private void StartEdit(Tag tag)
+    {
+        editingTagId = tag.TagId;
+        editTagName = tag.TagName;
+        ClearMessages();
+    }
+
+    private void CancelEdit()
+    {
+        editingTagId = null;
+        editTagName = string.Empty;
+        ClearMessages();
+    }
+
+    private void HandleEditKeyDown(KeyboardEventArgs e, Tag tag)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveEdit(tag);
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelEdit();
+        }
+    }
+
+    private async void SaveEdit(Tag tag)
+    {
+        ClearMessages();
+
+        if (string.IsNullOrWhiteSpace(editTagName))
+        {
+            errorMessage = "Tag name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        var existingTag = allTags
+            .FirstOrDefault(t => t.TagId != tag.TagId && 
+                                t.TagName.Equals(editTagName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (existingTag != null)
+        {
+            errorMessage = "A tag with this name already exists.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var oldName = tag.TagName;
+            tag.TagName = editTagName.Trim();
+            await TagService.SaveTagAsync(tag);
+            successMessage = $"Tag updated from '{oldName}' to '{tag.TagName}'!";
+            editingTagId = null;
+            editTagName = string.Empty;
+            await LoadTags();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error updating tag: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private async void DeleteTag(Tag tag)
+    {
+        ClearMessages();
+
+        try
+        {
+            await TagService.DeleteTagAsync(tag);
+            successMessage = $"Tag '{tag.TagName}' deleted successfully!";
+            await LoadTags();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearMessages()
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/home");
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+    }
+}

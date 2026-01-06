@@ -1,0 +1,421 @@
+@page "/categories-list"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject MoodCategoryService CategoryService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-content">
+            <h1>Manage Categories</h1>
+            <p>Organize your journal entries for better clarity and retrieval.</p>
+        </div>
+        <button class="btn-add" @onclick="ShowAddForm">
+            <span class="material-symbols-outlined">add</span>
+            Add Category
+        </button>
+    </div>
+
+    <div class="content">
+        @if (showAddForm)
+        {
+            <div class="add-form">
+                <div class="form-header">
+                    <h3>
+                        <span class="material-symbols-outlined">new_label</span>
+                        Create New Category
+                    </h3>
+                    <button class="close-btn" @onclick="CancelAdd">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <div class="form-body">
+                    <div class="form-group">
+                        <label for="new-category">
+                            <span class="label-text">Category Name</span>
+                            <input
+                                id="new-category"
+                                type="text"
+                                class="form-input"
+                                placeholder="Enter category name..."
+                                @bind="newCategoryName"
+                                @bind:event="oninput"
+                                @onkeydown="HandleAddKeyDown"
+                            />
+                        </label>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-secondary" @onclick="CancelAdd">Cancel</button>
+                        <button class="btn btn-primary" @onclick="SaveNewCategory">
+                            <span class="material-symbols-outlined">check</span>
+                            Save
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="message-box error-message">
+                <span class="material-symbols-outlined">error</span>
+                <span>@errorMessage</span>
+                <button class="close-msg-btn" @onclick="() => errorMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="message-box success-message">
+                <span class="material-symbols-outlined">check_circle</span>
+                <span>@successMessage</span>
+                <button class="close-msg-btn" @onclick="() => successMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        <div class="categories-section">
+            <div class="section-header">
+                <h3>
+                    <span class="material-symbols-outlined">folder</span>
+                    All Categories
+                    <span class="count-badge">@allCategories.Count</span>
+                </h3>
+                <div class="search-box">
+                    <span class="material-symbols-outlined">search</span>
+                    <input 
+                        type="text" 
+                        placeholder="Search categories..."
+                        value="@searchText"
+                        @oninput="OnSearchInput"
+                    />
+                </div>
+            </div>
+
+            @if (filteredCategories.Any())
+            {
+                <div class="categories-grid">
+                    @foreach (var category in filteredCategories)
+                    {
+                        <div class="category-card @(editingCategoryId == category.MoodCategoryId ? "editing" : "")">
+                            @if (editingCategoryId == category.MoodCategoryId)
+                            {
+                                <div class="edit-mode">
+                                    <div class="edit-header">
+                                        <span class="material-symbols-outlined">edit</span>
+                                        <span>Editing</span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        class="edit-input"
+                                        @bind="editCategoryName"
+                                        @bind:event="oninput"
+                                        @onkeydown="@((e) => HandleEditKeyDown(e, category))"
+                                    />
+                                    <div class="edit-actions">
+                                        <button class="btn-cancel" @onclick="CancelEdit">
+                                            <span class="material-symbols-outlined">close</span>
+                                            Cancel
+                                        </button>
+                                        <button class="btn-save" @onclick="() => SaveEdit(category)">
+                                            <span class="material-symbols-outlined">check</span>
+                                            Save
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="view-mode">
+                                    <div class="category-header">
+                                        <div class="category-title">
+                                            <span class="material-symbols-outlined category-icon">label</span>
+                                            <h4>@category.Name</h4>
+                                        </div>
+                                        @if (category.IsPredefined)
+                                        {
+                                            <span class="predefined-badge">
+                                                <span class="material-symbols-outlined">lock</span>
+                                                Predefined
+                                            </span>
+                                        }
+                                    </div>
+                                    <div class="category-actions">
+                                        @if (!category.IsPredefined)
+                                        {
+                                            <button class="action-btn edit-btn" @onclick="() => StartEdit(category)" title="Edit">
+                                                <span class="material-symbols-outlined">edit</span>
+                                            </button>
+                                            <button class="action-btn delete-btn" @onclick="() => DeleteCategory(category)" title="Delete">
+                                                <span class="material-symbols-outlined">delete</span>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(searchText))
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">search_off</span>
+                    <h3>No categories found</h3>
+                    <p>Try adjusting your search terms</p>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">category</span>
+                    <h3>No categories yet</h3>
+                    <p>Click "Add Category" to create your first category</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="btn btn-secondary" @onclick="GoBack">
+            <span class="material-symbols-outlined">arrow_back</span>
+            Back to Home
+        </button>
+    </div>
+</div>
+
+@code {
+    private List<MoodCategory> allCategories = new();
+    private List<MoodCategory> filteredCategories = new();
+    private string _searchText = string.Empty;
+    private string searchText
+    {
+        get => _searchText;
+        set
+        {
+            _searchText = value;
+            FilterCategories();
+        }
+    }
+    private string newCategoryName = string.Empty;
+    private string editCategoryName = string.Empty;
+    private int? editingCategoryId = null;
+    private bool showAddForm = false;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CategoryService.InitializeAsync();
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        allCategories = await CategoryService.GetCategoriesAsync();
+        FilterCategories();
+    }
+
+    private void FilterCategories()
+    {
+        if (string.IsNullOrWhiteSpace(searchText))
+        {
+            filteredCategories = allCategories.OrderBy(c => c.IsPredefined ? 0 : 1).ThenBy(c => c.Name).ToList();
+        }
+        else
+        {
+            filteredCategories = allCategories
+                .Where(c => c.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => c.IsPredefined ? 0 : 1)
+                .ThenBy(c => c.Name)
+                .ToList();
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        showAddForm = true;
+        newCategoryName = string.Empty;
+        ClearMessages();
+    }
+
+    private void CancelAdd()
+    {
+        showAddForm = false;
+        newCategoryName = string.Empty;
+        ClearMessages();
+    }
+
+    private void HandleAddKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveNewCategory();
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelAdd();
+        }
+    }
+
+    private async void SaveNewCategory()
+    {
+        ClearMessages();
+
+        if (string.IsNullOrWhiteSpace(newCategoryName))
+        {
+            errorMessage = "Category name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        var existingCategory = allCategories
+            .FirstOrDefault(c => c.Name.Equals(newCategoryName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (existingCategory != null)
+        {
+            errorMessage = "Category already exists.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var newCategory = new MoodCategory
+            {
+                Name = newCategoryName.Trim(),
+                IsPredefined = false
+            };
+
+            await CategoryService.SaveCategoryAsync(newCategory);
+            successMessage = $"Category '{newCategoryName.Trim()}' created successfully!";
+            newCategoryName = string.Empty;
+            showAddForm = false;
+            await LoadCategories();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error creating category: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private void StartEdit(MoodCategory category)
+    {
+        editingCategoryId = category.MoodCategoryId;
+        editCategoryName = category.Name;
+        ClearMessages();
+    }
+
+    private void CancelEdit()
+    {
+        editingCategoryId = null;
+        editCategoryName = string.Empty;
+        ClearMessages();
+    }
+
+    private void HandleEditKeyDown(KeyboardEventArgs e, MoodCategory category)
+    {
+        if (e.Key == "Enter")
+        {
+            SaveEdit(category);
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelEdit();
+        }
+    }
+
+    private async void SaveEdit(MoodCategory category)
+    {
+        ClearMessages();
+
+        if (string.IsNullOrWhiteSpace(editCategoryName))
+        {
+            errorMessage = "Category name cannot be empty.";
+            StateHasChanged();
+            return;
+        }
+
+        var existingCategory = allCategories
+            .FirstOrDefault(c => c.MoodCategoryId != category.MoodCategoryId && 
+                                c.Name.Equals(editCategoryName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (existingCategory != null)
+        {
+            errorMessage = "A category with this name already exists.";
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            var oldName = category.Name;
+            category.Name = editCategoryName.Trim();
+            await CategoryService.SaveCategoryAsync(category);
+            successMessage = $"Category updated from '{oldName}' to '{category.Name}'!";
+            editingCategoryId = null;
+            editCategoryName = string.Empty;
+            await LoadCategories();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error updating category: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    private async void DeleteCategory(MoodCategory category)
+    {
+        ClearMessages();
+
+        try
+        {
+            await CategoryService.DeleteCategoryAsync(category);
+            successMessage = $"Category '{category.Name}' deleted successfully!";
+            await LoadCategories();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearMessages()
+    {
+        errorMessage = string.Empty;
+        successMessage = string.Empty;
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/home");
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+    }
+}

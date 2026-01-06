@@ -1,0 +1,504 @@
+@page "/journal-list"
+@using MauiApp1.Models
+@using MauiApp1.Services
+@inject JournalService JournalService
+@inject JournalMoodService JournalMoodService
+@inject JournalTagService JournalTagService
+@inject MoodService MoodService
+@inject TagService TagService
+@inject AuthenticationService AuthService
+@inject NavigationManager Navigation
+
+<div class="background-gradient"></div>
+<div class="background-blob"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-content">
+            <h1>My Journal</h1>
+            <p>Daily reflections, moods, and memories.</p>
+        </div>
+        <button class="btn-add" @onclick="CreateNewEntry">
+            <span class="material-symbols-outlined">add</span>
+            New Entry
+        </button>
+    </div>
+
+    <div class="content">
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="message-box error-message">
+                <span class="material-symbols-outlined">error</span>
+                <span>@errorMessage</span>
+                <button class="close-msg-btn" @onclick="() => errorMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="message-box success-message">
+                <span class="material-symbols-outlined">check_circle</span>
+                <span>@successMessage</span>
+                <button class="close-msg-btn" @onclick="() => successMessage = string.Empty">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+        }
+
+        <div class="journal-section">
+            <div class="section-header">
+                <h3>
+                    <span class="material-symbols-outlined">book</span>
+                    Journal Entries
+                    <span class="count-badge">@allJournals.Count</span>
+                </h3>
+                <div class="search-box">
+                    <span class="material-symbols-outlined">search</span>
+                    <input 
+                        type="text" 
+                        placeholder="Search entries..."
+                        value="@searchText"
+                        @oninput="OnSearchInput"
+                    />
+                </div>
+            </div>
+
+            @if (paginatedJournals.Any())
+            {
+                <div class="journal-grid">
+                    @foreach (var entry in paginatedJournals)
+                    {
+                        <div class="journal-card">
+                            <div class="card-header">
+                                <div class="entry-date">
+                                    <span class="material-symbols-outlined">calendar_today</span>
+                                    <span>@entry.EntryDate.ToString("MMM dd, yyyy")</span>
+                                </div>
+                                <div class="entry-time">
+                                    <span class="material-symbols-outlined">schedule</span>
+                                    <span>@entry.CreatedAt.ToLocalTime().ToString("h:mm tt")</span>
+                                </div>
+                            </div>
+                            
+                            <div class="card-body">
+                                <h4 class="entry-title">@entry.Title</h4>
+                                <div class="entry-preview">
+                                    @GetPreviewText(entry.Content)
+                                </div>
+
+                                <div class="entry-metadata">
+                                    @if (journalMoods.ContainsKey(entry.JournalId))
+                                    {
+                                        <div class="mood-section">
+                                            <span class="meta-label">
+                                                <span class="material-symbols-outlined">mood</span>
+                                                Moods:
+                                            </span>
+                                            <div class="mood-chips">
+                                                @foreach (var moodInfo in journalMoods[entry.JournalId])
+                                                {
+                                                    <span class="mood-chip @(moodInfo.IsPrimary ? "primary-mood" : "secondary-mood")">
+                                                        @moodInfo.MoodName
+                                                        @if (moodInfo.IsPrimary)
+                                                        {
+                                                            <span class="primary-badge">Primary</span>
+                                                        }
+                                                    </span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+
+                                    @if (journalTags.ContainsKey(entry.JournalId) && journalTags[entry.JournalId].Any())
+                                    {
+                                        <div class="tag-section">
+                                            <span class="meta-label">
+                                                <span class="material-symbols-outlined">sell</span>
+                                                Tags:
+                                            </span>
+                                            <div class="tag-chips">
+                                                @foreach (var tagName in journalTags[entry.JournalId])
+                                                {
+                                                    <span class="tag-chip">@tagName</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="card-footer">
+                                <button class="action-btn view-btn" @onclick="() => ViewDetailEntry(entry)" title="View Details">
+                                    <span class="material-symbols-outlined">visibility</span>
+                                    View
+                                </button>
+                                <button class="action-btn edit-btn" @onclick="() => EditEntry(entry)" title="Edit">
+                                    <span class="material-symbols-outlined">edit</span>
+                                    Edit
+                                </button>
+                                <button class="action-btn delete-btn" @onclick="() => ShowDeleteConfirmation(entry)" title="Delete">
+                                    <span class="material-symbols-outlined">delete</span>
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                @if (totalPages > 1)
+                {
+                    <div class="pagination">
+                        <button class="page-btn" @onclick="FirstPage" disabled="@(currentPage == 1)">
+                            <span class="material-symbols-outlined">first_page</span>
+                        </button>
+                        <button class="page-btn" @onclick="PreviousPage" disabled="@(currentPage == 1)">
+                            <span class="material-symbols-outlined">chevron_left</span>
+                        </button>
+                        
+                        <div class="page-info">
+                            <span>Page @currentPage of @totalPages</span>
+                            <select class="page-size-select" @bind="pageSize" @bind:after="OnPageSizeChanged">
+                                <option value="5">5 per page</option>
+                                <option value="10">10 per page</option>
+                                <option value="20">20 per page</option>
+                                <option value="50">50 per page</option>
+                            </select>
+                        </div>
+
+                        <button class="page-btn" @onclick="NextPage" disabled="@(currentPage >= totalPages)">
+                            <span class="material-symbols-outlined">chevron_right</span>
+                        </button>
+                        <button class="page-btn" @onclick="LastPage" disabled="@(currentPage >= totalPages)">
+                            <span class="material-symbols-outlined">last_page</span>
+                        </button>
+                    </div>
+                }
+            }
+            else if (!string.IsNullOrEmpty(searchText))
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">search_off</span>
+                    <h3>No entries found</h3>
+                    <p>Try adjusting your search terms</p>
+                </div>
+            }
+            else
+            {
+                <div class="empty-state">
+                    <span class="material-symbols-outlined">book</span>
+                    <h3>No journal entries yet</h3>
+                    <p>Click "New Entry" to start your journaling journey</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="btn btn-secondary" @onclick="GoBack">
+            <span class="material-symbols-outlined">arrow_back</span>
+            Back to Home
+        </button>
+    </div>
+</div>
+
+@if (showDeleteModal)
+{
+    <div class="modal-overlay" @onclick="CancelDelete">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>
+                    <span class="material-symbols-outlined">warning</span>
+                    Confirm Delete
+                </h3>
+                <button class="close-btn" @onclick="CancelDelete">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete this journal entry?</p>
+                <p class="warning-text">This action cannot be undone.</p>
+                @if (entryToDelete != null)
+                {
+                    <div class="delete-preview">
+                        <strong>@entryToDelete.Title</strong>
+                        <span>@entryToDelete.EntryDate.ToString("MMM dd, yyyy")</span>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CancelDelete">Cancel</button>
+                <button class="btn btn-danger" @onclick="ConfirmDelete">
+                    <span class="material-symbols-outlined">delete</span>
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Journal> allJournals = new();
+    private List<Journal> filteredJournals = new();
+    private List<Journal> paginatedJournals = new();
+    private Dictionary<int, List<MoodInfo>> journalMoods = new();
+    private Dictionary<int, List<string>> journalTags = new();
+    
+    private string searchText = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int totalPages = 1;
+    
+    private bool showDeleteModal = false;
+    private Journal? entryToDelete = null;
+    
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    private int currentUserId = 1; // TODO: Get from AuthService
+
+    protected override async Task OnInitializedAsync()
+    {
+        await JournalService.InitializeAsync();
+        await JournalMoodService.InitializeAsync();
+        await JournalTagService.InitializeAsync();
+        await MoodService.InitializeAsync();
+        await TagService.InitializeAsync();
+        
+        await LoadJournals();
+    }
+
+    private async Task LoadJournals()
+    {
+        allJournals = await JournalService.GetJournalsAsync(currentUserId);
+        await LoadMoodsAndTags();
+        FilterJournals();
+    }
+
+    private async Task LoadMoodsAndTags()
+    {
+        journalMoods.Clear();
+        journalTags.Clear();
+
+        var allMoods = await MoodService.GetMoodsByCategoryAsync(0);
+        var moodDict = allMoods.ToDictionary(m => m.MoodId, m => m.MoodName);
+
+        var allTags = await TagService.GetAllTagsAsync();
+        var tagDict = allTags.ToDictionary(t => t.TagId, t => t.TagName);
+
+        foreach (var journal in allJournals)
+        {
+            // Load moods
+            var moodList = new List<MoodInfo>();
+            
+            // Add primary mood
+            if (moodDict.ContainsKey(journal.PrimaryMoodId))
+            {
+                moodList.Add(new MoodInfo 
+                { 
+                    MoodName = moodDict[journal.PrimaryMoodId], 
+                    IsPrimary = true 
+                });
+            }
+
+            // Add secondary moods
+            var secondaryMoods = await JournalMoodService.GetSecondaryMoodsAsync(journal.JournalId);
+            foreach (var sm in secondaryMoods)
+            {
+                if (moodDict.ContainsKey(sm.MoodId))
+                {
+                    moodList.Add(new MoodInfo 
+                    { 
+                        MoodName = moodDict[sm.MoodId], 
+                        IsPrimary = false 
+                    });
+                }
+            }
+
+            if (moodList.Any())
+            {
+                journalMoods[journal.JournalId] = moodList;
+            }
+
+            // Load tags
+            var entryTags = await JournalTagService.GetJournalTagsAsync(journal.JournalId);
+            var tagNames = entryTags
+                .Where(jt => tagDict.ContainsKey(jt.TagId))
+                .Select(jt => tagDict[jt.TagId])
+                .ToList();
+
+            if (tagNames.Any())
+            {
+                journalTags[journal.JournalId] = tagNames;
+            }
+        }
+    }
+
+    private void FilterJournals()
+    {
+        if (string.IsNullOrWhiteSpace(searchText))
+        {
+            filteredJournals = allJournals;
+        }
+        else
+        {
+            filteredJournals = allJournals
+                .Where(j => j.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase) ||
+                           j.Content.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        UpdatePagination();
+    }
+
+    private void UpdatePagination()
+    {
+        totalPages = (int)Math.Ceiling(filteredJournals.Count / (double)pageSize);
+        if (totalPages == 0) totalPages = 1;
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        var skip = (currentPage - 1) * pageSize;
+        paginatedJournals = filteredJournals.Skip(skip).Take(pageSize).ToList();
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? string.Empty;
+        currentPage = 1;
+        FilterJournals();
+    }
+
+    private void OnPageSizeChanged()
+    {
+        currentPage = 1;
+        UpdatePagination();
+    }
+
+    private void FirstPage()
+    {
+        currentPage = 1;
+        UpdatePagination();
+    }
+
+    private void PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            UpdatePagination();
+        }
+    }
+
+    private void NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            UpdatePagination();
+        }
+    }
+
+    private void LastPage()
+    {
+        currentPage = totalPages;
+        UpdatePagination();
+    }
+
+    private string GetPreviewText(string content, int maxLength = 150)
+    {
+        if (string.IsNullOrEmpty(content))
+            return string.Empty;
+
+        var text = content.Length <= maxLength 
+            ? content 
+            : content.Substring(0, maxLength) + "...";
+
+        return text;
+    }
+
+    private void CreateNewEntry()
+    {
+        Navigation.NavigateTo("/journal/new");
+    }
+
+    private void ViewEntry(Journal entry)
+    {
+        Navigation.NavigateTo($"/journal/view/{entry.JournalId}");
+    }
+
+    private void ViewDetailEntry(Journal entry)
+    {
+        Navigation.NavigateTo($"/journal/detail/{entry.JournalId}");
+    }
+
+    private void EditEntry(Journal entry)
+    {
+        Navigation.NavigateTo($"/journal/edit/{entry.JournalId}");
+    }
+
+    private void ShowDeleteConfirmation(Journal entry)
+    {
+        entryToDelete = entry;
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteModal = false;
+        entryToDelete = null;
+    }
+
+    private async void ConfirmDelete()
+    {
+        if (entryToDelete == null) return;
+
+        try
+        {
+            // Delete associated moods and tags first
+            var moodsToDelete = await JournalMoodService.GetSecondaryMoodsAsync(entryToDelete.JournalId);
+            foreach (var mood in moodsToDelete)
+            {
+                await JournalMoodService.DeleteSecondaryMoodAsync(mood);
+            }
+
+            var tagsToDelete = await JournalTagService.GetJournalTagsAsync(entryToDelete.JournalId);
+            foreach (var tag in tagsToDelete)
+            {
+                await JournalTagService.RemoveTagAsync(tag);
+            }
+
+            // Delete the journal entry
+            await JournalService.DeleteJournalAsync(entryToDelete);
+
+            successMessage = $"Journal entry '{entryToDelete.Title}' deleted successfully!";
+            showDeleteModal = false;
+            entryToDelete = null;
+
+            await LoadJournals();
+            StateHasChanged();
+
+            await Task.Delay(3000);
+            successMessage = string.Empty;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error deleting entry: {ex.Message}";
+            showDeleteModal = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/home");
+    }
+
+    private class MoodInfo
+    {
+        public string MoodName { get; set; } = string.Empty;
+        public bool IsPrimary { get; set; }
+    }
+}
